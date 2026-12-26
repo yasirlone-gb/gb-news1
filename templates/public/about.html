@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About — GB News</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <h1 style="margin-bottom:18px;font-size:24px;" data-i18n="about_title">About GB News</h1>
+    <div id="aboutContainer">
+        <p class="loading" data-i18n="loading">Loading...</p>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script>
+async function initAbout() {
+    await loadLanguage(CURRENT_LANG);
+    await checkAuth();
+    renderHeader("about");
+    await loadAnnouncements();
+
+    try {
+        const a = await fetch("/api/about").then(r => r.json());
+
+        const container = document.getElementById("aboutContainer");
+
+        const photoHtml = a.dev_photo
+            ? `<img class="dev-photo" src="/${a.dev_photo}" alt="${escHtml(a.dev_name || "")}">`
+            : `<div class="dev-photo">${(a.dev_name || "Y").charAt(0)}</div>`;
+
+        const tech = (a.dev_tech_stack || "").split(",").map(x => x.trim()).filter(Boolean);
+        const socialLinks = [];
+        if (a.dev_github) socialLinks.push(`<a class="social-link" href="${escHtml(a.dev_github)}" target="_blank">🐙 GitHub</a>`);
+        if (a.dev_email) socialLinks.push(`<a class="social-link" href="mailto:${escHtml(a.dev_email)}">📧 Email</a>`);
+        if (a.dev_whatsapp) socialLinks.push(`<span class="social-link">📱 ${escHtml(a.dev_whatsapp)}</span>`);
+        if (a.dev_twitter) socialLinks.push(`<a class="social-link" href="${escHtml(a.dev_twitter)}" target="_blank">🐦 Twitter</a>`);
+
+        container.innerHTML = `
+            <div class="about-card">
+                <div class="dev-header">
+                    ${photoHtml}
+                    <div>
+                        <div class="dev-name">${escHtml(a.dev_name || "—")}</div>
+                        <div class="dev-role">${escHtml(a.dev_role || "")}</div>
+                        <div class="dev-location">📍 ${escHtml(a.dev_location || "")}</div>
+                    </div>
+                </div>
+                <div class="motto-box">"${escHtml(a.dev_motto || "")}"</div>
+                <p style="font-size:15px;color:#334155;line-height:1.7;">${escHtml(a.dev_bio || "")}</p>
+            </div>
+
+            <div class="about-card">
+                <div class="about-section-title" data-i18n="about_mission">Our Mission</div>
+                <p style="font-size:15px;line-height:1.75;color:#334155;">${escHtml(a.dev_mission || "")}</p>
+
+                <div class="about-section-title" data-i18n="about_story">Our Story</div>
+                <p style="font-size:15px;line-height:1.75;color:#334155;">${escHtml(a.dev_story || "")}</p>
+
+                <div class="about-section-title" data-i18n="about_tech">Tech Stack</div>
+                <div class="tech-badges">
+                    ${tech.map(x => `<span class="tech-badge">${escHtml(x)}</span>`).join("")}
+                </div>
+
+                <div class="about-section-title" data-i18n="about_contact">Contact</div>
+                <div class="social-links">${socialLinks.join("") || '<span style="color:#64748b;">—</span>'}</div>
+            </div>
+
+            <div style="text-align:center;color:#64748b;font-size:13px;padding:20px;">
+                ${escHtml(a.dev_footer_note || "")} • ${escHtml(a.dev_version || "")}
+            </div>
+        `;
+
+        applyTranslations();
+    } catch (err) {
+        document.getElementById("aboutContainer").innerHTML =
+            `<p class="loading">Error: ${err.message}</p>`;
+    }
+}
+initAbout();
+</script>
+</body>
+</html>

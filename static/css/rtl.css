@@ -1,0 +1,19 @@
+/* =========================================================
+   GB NEWS — RTL OVERRIDES (Urdu)
+   ========================================================= */
+body[dir="rtl"] { direction: rtl; text-align: right; }
+body[dir="rtl"] .topbar { flex-direction: row-reverse; }
+body[dir="rtl"] .news-meta,
+body[dir="rtl"] .article-meta { flex-direction: row-reverse; }
+body[dir="rtl"] .comment-header { flex-direction: row-reverse; }
+body[dir="rtl"] .comment-text,
+body[dir="rtl"] .comment-actions,
+body[dir="rtl"] .comment-replies { margin-left: 0; margin-right: 44px; }
+body[dir="rtl"] .comment-replies { padding-left: 0; padding-right: 14px; border-left: none; border-right: 2px solid var(--border); }
+body[dir="rtl"] .about-section-title { padding-left: 0; padding-right: 10px; border-left: none; border-right: 4px solid var(--primary); }
+body[dir="rtl"] .motto-box { border-left: none; border-right: 5px solid var(--primary); }
+body[dir="rtl"] #toastContainer { right: auto; left: 20px; }
+
+/* Urdu font */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap');
+body[dir="rtl"] { font-family: 'Noto Nastaliq Urdu', 'Segoe UI', Arial, sans-serif; line-height: 2; }

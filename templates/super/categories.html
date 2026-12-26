@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Categories & Districts — GB News Super Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/super/dashboard">🏠 Dashboard</a>
+        <a href="/super/admins">👥 Admins</a>
+        <a href="/super/applications">📋 Applications</a>
+        <a href="/super/categories" class="active">🏷️ Categories & Districts</a>
+        <a href="/super/news">📰 All News</a>
+        <a href="/super/activity">📜 Activity</a>
+        <a href="/super/about">👤 About Page</a>
+        <a href="/super/announcements">📢 Announcements</a>
+    </nav>
+
+    <div class="two-col">
+        <!-- Categories Section -->
+        <div>
+            <div style="background:white;padding:20px;border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:20px;">
+                <h2 style="font-size:18px;margin-bottom:14px;">➕ Add New Category</h2>
+                <div class="form-row">
+                    <div class="form-field">
+                        <label>Category Name</label>
+                        <input type="text" id="catName" placeholder="e.g. Tourism">
+                    </div>
+                    <div class="form-field">
+                        <label>Color</label>
+                        <input type="color" id="catColor" value="#3b82f6" style="height:44px;">
+                    </div>
+                </div>
+                <button id="addCatBtn" class="btn-primary" style="width:100%;">Add Category</button>
+            </div>
+
+            <h2 style="font-size:18px;margin-bottom:14px;">🏷️ All Categories</h2>
+            <div id="categoriesList" class="score-list"><p class="loading">Loading...</p></div>
+        </div>
+
+        <!-- Districts Section -->
+        <div>
+            <div style="background:white;padding:20px;border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:20px;">
+                <h2 style="font-size:18px;margin-bottom:14px;">➕ Add New District / Place</h2>
+                <div class="form-field">
+                    <label>District / Place Name</label>
+                    <input type="text" id="distName" placeholder="e.g. Minimarg, Minimarg Valley">
+                </div>
+                <button id="addDistBtn" class="btn-primary" style="width:100%;">Add District</button>
+                <p style="font-size:12px;color:#64748b;margin-top:8px;">
+                    💡 Ye district/place news upload, admin assignment, aur public filter mein available ho jayega.
+                </p>
+            </div>
+
+            <h2 style="font-size:18px;margin-bottom:14px;">📍 All Districts</h2>
+            <div id="districtsList" class="score-list"><p class="loading">Loading...</p></div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/super.js') }}"></script>
+<script>
+async function initSuperCategoriesAndDistricts() {
+    await initCommon("");
+    if (!CURRENT_USER || CURRENT_USER.role !== "super_admin") {
+        window.location.href = "/forbidden";
+        return;
+    }
+
+    // ---- Categories ----
+    document.getElementById("addCatBtn").addEventListener("click", async () => {
+        const name = document.getElementById("catName").value.trim();
+        const color = document.getElementById("catColor").value;
+        if (!name) return showToast("Category name zaroori hai", "warning");
+        try {
+            await fetchJSON("/api/super/categories", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ name, color })
+            });
+            showToast("✅ Category added", "success");
+            document.getElementById("catName").value = "";
+            await loadCategoriesList();
+        } catch (err) {
+            showToast("❌ " + err.message, "error");
+        }
+    });
+
+    // ---- Districts ----
+    document.getElementById("addDistBtn").addEventListener("click", async () => {
+        const name = document.getElementById("distName").value.trim();
+        if (!name) return showToast("District name zaroori hai", "warning");
+        try {
+            await fetchJSON("/api/super/districts", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ name })
+            });
+            showToast("✅ District added", "success");
+            document.getElementById("distName").value = "";
+            await loadDistrictsList();
+        } catch (err) {
+            showToast("❌ " + err.message, "error");
+        }
+    });
+
+    await loadCategoriesList();
+    await loadDistrictsList();
+}
+
+async function loadCategoriesList() {
+    const box = document.getElementById("categoriesList");
+    try {
+        const cats = await fetch("/api/categories").then(r => r.json());
+        if (!cats.length) {
+            box.innerHTML = `<p class="loading">Koi category nahi.</p>`;
+            return;
+        }
+        box.innerHTML = cats.map(c => `
+            <div class="score-item">
+                <div class="score-info">
+                    <span class="score-name">
+                        <span class="category-tag" style="background:${c.color};">${escHtml(c.name)}</span>
+                    </span>
+                    <span class="score-meta">slug: ${escHtml(c.slug)}</span>
+                </div>
+                <button class="btn-danger btn-small" onclick="deleteCat(${c.id})">🗑️ Delete</button>
+            </div>
+        `).join("");
+    } catch (err) {
+        box.innerHTML = `<p class="loading">Error: ${err.message}</p>`;
+    }
+}
+
+async function deleteCat(id) {
+    if (!confirm("Category delete karein? (Sirf tab jab use mein na ho)")) return;
+    try {
+        await fetchJSON(`/api/super/categories/${id}`, { method: "DELETE" });
+        showToast("✅ Deleted", "success");
+        await loadCategoriesList();
+    } catch (err) {
+        showToast("❌ " + err.message, "error");
+    }
+}
+window.deleteCat = deleteCat;
+
+async function loadDistrictsList() {
+    const box = document.getElementById("districtsList");
+    try {
+        const dists = await fetch("/api/districts").then(r => r.json());
+        if (!dists.length) {
+            box.innerHTML = `<p class="loading">Koi district nahi.</p>`;
+            return;
+        }
+        box.innerHTML = dists.map(d => `
+            <div class="score-item">
+                <div class="score-info">
+                    <span class="score-name">📍 ${escHtml(d.name)}</span>
+                    <span class="score-meta">slug: ${escHtml(d.slug)}</span>
+                </div>
+                <button class="btn-danger btn-small" onclick="deleteDist(${d.id})">🗑️ Delete</button>
+            </div>
+        `).join("");
+    } catch (err) {
+        box.innerHTML = `<p class="loading">Error: ${err.message}</p>`;
+    }
+}
+
+async function deleteDist(id) {
+    if (!confirm("District delete karein? (Sirf tab jab use mein na ho)")) return;
+    try {
+        await fetchJSON(`/api/super/districts/${id}`, { method: "DELETE" });
+        showToast("✅ Deleted", "success");
+        await loadDistrictsList();
+    } catch (err) {
+        showToast("❌ " + err.message, "error");
+    }
+}
+window.deleteDist = deleteDist;
+
+initSuperCategoriesAndDistricts();
+</script>
+</body>
+</html>

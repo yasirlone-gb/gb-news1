@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GB News — Har Khabar, Har Ilaqay se</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <!-- Filters -->
+    <div class="filters-bar">
+        <div class="search-row">
+            <input type="text" id="searchInput" data-i18n-placeholder="search_placeholder" placeholder="Search news...">
+            <button class="btn-primary btn-small" id="searchBtn" data-i18n="search_btn">Search</button>
+        </div>
+        <select id="categoryFilter"><option value="" data-i18n="all_categories">All Categories</option></select>
+        <select id="districtFilter"><option value="" data-i18n="all_districts">All Districts</option></select>
+    </div>
+
+    <h2 style="margin-bottom:14px;font-size:20px;" data-i18n="latest_news">Latest News</h2>
+    <div id="newsGrid" class="news-grid">
+        <p class="loading" data-i18n="loading">Loading...</p>
+    </div>
+
+    <div id="pagination" style="text-align:center;margin-bottom:30px;"></div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/feed.js') }}"></script>
+<script>
+initPublicHome();
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My News — GB News</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/user/dashboard">🏠 Dashboard</a>
+        <a href="/user/upload">➕ Upload News</a>
+        <a href="/user/my-news" class="active">📋 My News</a>
+        <a href="/user/bookmarks">🔖 Bookmarks</a>
+        <a href="/user/apply-admin">🛡️ Apply Admin</a>
+        <a href="/user/profile">👤 Profile</a>
+    </nav>
+
+    <h2 style="font-size:20px;margin-bottom:16px;">📋 My News</h2>
+    <div id="newsList"><p class="loading">Loading...</p></div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/user.js') }}"></script>
+<script>initUserMyNews();</script>
+</body>
+</html>

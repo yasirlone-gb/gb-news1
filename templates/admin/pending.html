@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pending News — GB News Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/admin/dashboard">🏠 Dashboard</a>
+        <a href="/admin/pending" class="active">⏳ Pending</a>
+        <a href="/admin/approved">✅ Approved</a>
+    </nav>
+
+    <h2 style="font-size:20px;margin-bottom:16px;">⏳ Pending News (Aapke Area Ki)</h2>
+    <div id="pendingList"><p class="loading">Loading...</p></div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+<script>initAdminPending();</script>
+</body>
+</html>

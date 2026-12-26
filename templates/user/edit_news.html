@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit News — GB News</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/user/dashboard">🏠 Dashboard</a>
+        <a href="/user/upload">➕ Upload News</a>
+        <a href="/user/my-news" class="active">📋 My News</a>
+        <a href="/user/bookmarks">🔖 Bookmarks</a>
+        <a href="/user/apply-admin">🛡️ Apply Admin</a>
+        <a href="/user/profile">👤 Profile</a>
+    </nav>
+
+    <div class="upload-card">
+        <h2>✏️ Edit News</h2>
+        <p style="color:#64748b;font-size:13px;margin-bottom:16px;">
+            Edit karne ke baad news dobara pending status mein chali jayegi (admin re-approval zaroori).
+        </p>
+
+        <form id="editForm" enctype="multipart/form-data">
+            <div class="form-row">
+                <div class="form-field">
+                    <label>Category *</label>
+                    <select id="categorySelect" required></select>
+                </div>
+                <div class="form-field">
+                    <label>District *</label>
+                    <select id="districtSelect" required></select>
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label>Title (English) *</label>
+                <input type="text" id="titleEn" required>
+            </div>
+            <div class="form-field">
+                <label>Title (Urdu) — optional</label>
+                <input type="text" id="titleUr">
+            </div>
+
+            <div class="form-field">
+                <label>Content (English) *</label>
+                <textarea id="contentEn" required></textarea>
+            </div>
+            <div class="form-field">
+                <label>Content (Urdu) — optional</label>
+                <textarea id="contentUr"></textarea>
+            </div>
+
+            <div class="form-field">
+                <label>Existing Media (click ✕ to remove)</label>
+                <div class="media-preview-grid" id="existingMedia"></div>
+            </div>
+
+            <div class="form-field">
+                <label>Add New Media (images + videos)</label>
+                <div class="media-dropzone" id="dropzone">
+                    <div class="drop-icon">📁</div>
+                    <div class="drop-text">Drag & drop ya click karein</div>
+                    <input type="file" id="mediaInput" multiple accept="image/*,video/*" style="display:none;">
+                </div>
+                <div class="media-preview-grid" id="newMediaPreview"></div>
+            </div>
+
+            <button type="submit" class="btn-primary btn-full" id="submitBtn">💾 Save Changes</button>
+            <div id="formError" class="form-error" style="display:none;"></div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const NEWS_ID = {{ news_id }};
+</script>
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/user.js') }}"></script>
+<script>initUserEditNews(NEWS_ID);</script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Admin Dashboard — GB News</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/super/dashboard" class="active">🏠 Dashboard</a>
+        <a href="/super/admins">👥 Admins</a>
+        <a href="/super/applications">📋 Applications</a>
+        <a href="/super/categories">🏷️ Categories</a>
+        <a href="/super/news">📰 All News</a>
+        <a href="/super/activity">📜 Activity</a>
+        <a href="/super/about">👤 About Page</a>
+        <a href="/super/announcements">📢 Announcements</a>
+    </nav>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <span class="stat-label">Total Users</span>
+            <span class="stat-value" id="statUsers">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Regular Admins</span>
+            <span class="stat-value" id="statAdmins">0</span>
+        </div>
+        <div class="stat-card pending">
+            <span class="stat-label">Pending News</span>
+            <span class="stat-value" id="statPending">0</span>
+        </div>
+        <div class="stat-card approved">
+            <span class="stat-label">Approved News</span>
+            <span class="stat-value" id="statApproved">0</span>
+        </div>
+        <div class="stat-card rejected">
+            <span class="stat-label">Pending Applications</span>
+            <span class="stat-value" id="statApplications">0</span>
+        </div>
+    </div>
+
+    <div class="chart-grid">
+        <div class="chart-card">
+            <h3>📍 District-wise News</h3>
+            <canvas id="districtChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3>🏷️ Category-wise News</h3>
+            <canvas id="categoryChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/super.js') }}"></script>
+<script>initSuperDashboard();</script>
+</body>
+</html>

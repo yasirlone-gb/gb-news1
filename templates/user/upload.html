@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload News — GB News</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/user/dashboard">🏠 Dashboard</a>
+        <a href="/user/upload" class="active">➕ Upload News</a>
+        <a href="/user/my-news">📋 My News</a>
+        <a href="/user/bookmarks">🔖 Bookmarks</a>
+        <a href="/user/apply-admin">🛡️ Apply Admin</a>
+        <a href="/user/profile">👤 Profile</a>
+    </nav>
+
+    <div class="upload-card">
+        <h2>➕ Upload News</h2>
+        <p style="color:#64748b;font-size:13px;margin-bottom:16px;">
+            Apni khabar share karein — text, images, videos (unlimited). Admin approve karne ke baad publish hogi.
+        </p>
+
+        <form id="uploadForm" enctype="multipart/form-data">
+            <div class="form-row">
+                <div class="form-field">
+                    <label>Category *</label>
+                    <select id="categorySelect" required>
+                        <option value="">— Select —</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label>District *</label>
+                    <select id="districtSelect" required>
+                        <option value="">— Select —</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label>Title (English) *</label>
+                <input type="text" id="titleEn" placeholder="News headline in English" required>
+            </div>
+            <div class="form-field">
+                <label>Title (Urdu) — optional</label>
+                <input type="text" id="titleUr" placeholder="اردو میں عنوان (اختیاری)">
+            </div>
+
+            <div class="form-field">
+                <label>Content (English) *</label>
+                <textarea id="contentEn" placeholder="Full news content in English..." required></textarea>
+            </div>
+            <div class="form-field">
+                <label>Content (Urdu) — optional</label>
+                <textarea id="contentUr" placeholder="اردو میں مواد (اختیاری)"></textarea>
+            </div>
+
+            <div class="form-field">
+                <label>Media (Images + Videos — unlimited)</label>
+                <div class="media-dropzone" id="dropzone">
+                    <div class="drop-icon">📁</div>
+                    <div class="drop-text">Drag & drop files here ya click karein<br>
+                        <small>Images: jpg/png/webp • Videos: mp4/webm/mov</small>
+                    </div>
+                    <input type="file" id="mediaInput" multiple accept="image/*,video/*" style="display:none;">
+                </div>
+                <div class="media-preview-grid" id="mediaPreview"></div>
+            </div>
+
+            <button type="submit" class="btn-primary btn-full" id="submitBtn">🚀 Submit for Approval</button>
+            <div id="formError" class="form-error" style="display:none;"></div>
+        </form>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/user.js') }}"></script>
+<script>initUserUpload();</script>
+</body>
+</html>

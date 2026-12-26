@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reporter Dashboard — GB News</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/user/dashboard" class="active">🏠 Dashboard</a>
+        <a href="/user/upload">➕ Upload News</a>
+        <a href="/user/my-news">📋 My News</a>
+        <a href="/user/bookmarks">🔖 Bookmarks</a>
+        <a href="/user/apply-admin">🛡️ Apply Admin</a>
+        <a href="/user/profile">👤 Profile</a>
+    </nav>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <span class="stat-label">Total Uploads</span>
+            <span class="stat-value" id="statTotal">0</span>
+        </div>
+        <div class="stat-card pending">
+            <span class="stat-label">Pending</span>
+            <span class="stat-value" id="statPending">0</span>
+        </div>
+        <div class="stat-card approved">
+            <span class="stat-label">Approved</span>
+            <span class="stat-value" id="statApproved">0</span>
+        </div>
+        <div class="stat-card rejected">
+            <span class="stat-label">Rejected</span>
+            <span class="stat-value" id="statRejected">0</span>
+        </div>
+    </div>
+
+    <div style="margin-bottom:18px;">
+        <a href="/user/upload" class="btn-primary">➕ Upload New News</a>
+    </div>
+
+    <div style="background:white;padding:20px;border-radius:var(--radius);box-shadow:var(--shadow);">
+        <h2 style="font-size:18px;margin-bottom:14px;">📜 Recent Uploads</h2>
+        <div id="recentList"><p class="loading">Loading...</p></div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/user.js') }}"></script>
+<script>initUserDashboard();</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Profile — GB News</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <div class="portal-nav" id="portalNav"></div>
+
+    <h2 style="font-size:22px;margin-bottom:18px;">👤 My Profile</h2>
+
+    <div class="two-col">
+        <!-- Profile Info -->
+        <div class="upload-card">
+            <h3 style="font-size:17px;margin-bottom:14px;">📋 Personal Information</h3>
+            <div class="form-field">
+                <label>Username (can't change)</label>
+                <input type="text" id="usernameDisplay" disabled>
+            </div>
+            <div class="form-field">
+                <label>Role</label>
+                <input type="text" id="roleDisplay" disabled>
+            </div>
+            <div class="form-field">
+                <label>Full Name *</label>
+                <input type="text" id="fullNameInput">
+            </div>
+            <div class="form-field">
+                <label>Email</label>
+                <input type="email" id="emailInput">
+            </div>
+            <div class="form-field">
+                <label>Phone</label>
+                <input type="text" id="phoneInput">
+            </div>
+            <div class="form-field">
+                <label>District</label>
+                <select id="districtSelect"><option value="">—</option></select>
+            </div>
+            <button id="saveProfileBtn" class="btn-primary btn-full">💾 Save Profile</button>
+            <div id="profileMsg" class="form-success" style="display:none;"></div>
+            <div id="profileErr" class="form-error" style="display:none;"></div>
+        </div>
+
+        <!-- Password Change -->
+        <div class="upload-card">
+            <h3 style="font-size:17px;margin-bottom:14px;">🔐 Change Password</h3>
+            <div class="form-field">
+                <label>Current Password *</label>
+                <input type="password" id="currentPassword" placeholder="Enter current password">
+            </div>
+            <div class="form-field">
+                <label>New Password *</label>
+                <input type="password" id="newPassword" placeholder="Min 4 characters">
+            </div>
+            <div class="form-field">
+                <label>Confirm New Password *</label>
+                <input type="password" id="confirmPassword" placeholder="Re-enter new password">
+            </div>
+            <button id="changePasswordBtn" class="btn-primary btn-full">🔑 Change Password</button>
+            <div id="pwdMsg" class="form-success" style="display:none;"></div>
+            <div id="pwdErr" class="form-error" style="display:none;"></div>
+            <p style="font-size:12px;color:#64748b;margin-top:10px;">
+                💡 Password change karne ke baad aapko dobara login karna hoga.
+            </p>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/profile.js') }}"></script>
+<script>initProfile();</script>
+</body>
+</html>

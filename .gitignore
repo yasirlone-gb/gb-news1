@@ -1,0 +1,11 @@
+venv/
+gbnews.db
+__pycache__/
+*.pyc
+.env
+static/uploads/images/*
+static/uploads/videos/*
+static/uploads/developer/*
+!static/uploads/images/.gitkeep
+!static/uploads/videos/.gitkeep
+!static/uploads/developer/.gitkeep

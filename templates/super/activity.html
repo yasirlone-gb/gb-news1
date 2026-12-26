@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Activity Log — GB News Super Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/super/dashboard">🏠 Dashboard</a>
+        <a href="/super/admins">👥 Admins</a>
+        <a href="/super/applications">📋 Applications</a>
+        <a href="/super/categories">🏷️ Categories</a>
+        <a href="/super/news">📰 All News</a>
+        <a href="/super/activity" class="active">📜 Activity</a>
+        <a href="/super/about">👤 About Page</a>
+        <a href="/super/announcements">📢 Announcements</a>
+    </nav>
+
+    <h2 style="font-size:20px;margin-bottom:16px;">📜 Activity Log (Last 200)</h2>
+    <div id="activityList" class="score-list"><p class="loading">Loading...</p></div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/super.js') }}"></script>
+<script>initSuperActivity();</script>
+</body>
+</html>

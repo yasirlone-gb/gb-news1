@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admins — GB News Super Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/super/dashboard">🏠 Dashboard</a>
+        <a href="/super/admins" class="active">👥 Admins</a>
+        <a href="/super/applications">📋 Applications</a>
+        <a href="/super/categories">🏷️ Categories</a>
+        <a href="/super/news">📰 All News</a>
+        <a href="/super/activity">📜 Activity</a>
+        <a href="/super/about">👤 About Page</a>
+        <a href="/super/announcements">📢 Announcements</a>
+    </nav>
+
+    <div style="background:white;padding:20px;border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:20px;">
+        <h2 style="font-size:18px;margin-bottom:14px;">➕ Promote User to Admin / Assign Area</h2>
+
+        <div class="form-field">
+            <label>User *</label>
+            <select id="promoteUserSelect"><option value="">— Select User —</option></select>
+        </div>
+
+        <div class="form-row">
+            <div class="form-field">
+                <label>Districts (multiple select karo) *</label>
+                <div id="districtCheckboxes" style="border:1.5px solid #cbd5e1;border-radius:8px;padding:10px;max-height:180px;overflow-y:auto;">
+                    <p style="color:#64748b;font-size:13px;">Loading...</p>
+                </div>
+                <small style="color:#64748b;font-size:12px;">Ctrl/Cmd dabakar multiple select karo</small>
+            </div>
+            <div class="form-field">
+                <label>Categories (multiple select — optional)</label>
+                <div id="categoryCheckboxes" style="border:1.5px solid #cbd5e1;border-radius:8px;padding:10px;max-height:180px;overflow-y:auto;">
+                    <p style="color:#64748b;font-size:13px;">Loading...</p>
+                </div>
+                <small style="color:#64748b;font-size:12px;">Khali chhodo = All Categories</small>
+            </div>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+            <button id="promoteBtn" class="btn-primary">🚀 Promote / Assign</button>
+            <button id="allDistrictsBtn" class="btn-secondary">🌍 Select All Districts</button>
+            <button id="allCategoriesBtn" class="btn-secondary">🏷️ Select All Categories</button>
+            <button id="clearSelectionBtn" class="btn-secondary">✕ Clear Selection</button>
+        </div>
+
+        <p style="font-size:12px;color:#64748b;margin-top:10px;">
+            💡 Ek admin ko multiple districts + multiple categories assign kar sakte ho.
+            Har selected district ke liye ek assignment create hoga.
+        </p>
+    </div>
+
+    <h2 style="font-size:18px;margin-bottom:14px;">👥 Current Admins</h2>
+    <div id="adminsList"><p class="loading">Loading...</p></div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/super.js') }}"></script>
+<script>
+// Override initSuperAdmins with multi-assignment version
+async function initSuperAdminsMulti() {
+    await initCommon("");
+    if (!CURRENT_USER || CURRENT_USER.role !== "super_admin") {
+        window.location.href = "/forbidden";
+        return;
+    }
+
+    // Load dropdowns
+    const [cats, dists] = await Promise.all([
+        fetch("/api/categories").then(r => r.json()),
+        fetch("/api/districts").then(r => r.json())
+    ]);
+
+    // District checkboxes
+    const distBox = document.getElementById("districtCheckboxes");
+    distBox.innerHTML = dists.map(d => `
+        <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;">
+            <input type="checkbox" class="dist-check" value="${d.id}">
+            <span>📍 ${escHtml(d.name)}</span>
+        </label>
+    `).join("") || '<p style="color:#64748b;">No districts</p>';
+
+    // Category checkboxes
+    const catBox = document.getElementById("categoryCheckboxes");
+    catBox.innerHTML = cats.map(c => `
+        <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;">
+            <input type="checkbox" class="cat-check" value="${c.id}">
+            <span class="category-tag" style="background:${c.color};margin-right:6px;">${escHtml(c.name)}</span>
+        </label>
+    `).join("") || '<p style="color:#64748b;">No categories</p>';
+
+    // Promotable users
+    await loadPromotableUsers();
+
+    // Select all buttons
+    document.getElementById("allDistrictsBtn").addEventListener("click", () => {
+        document.querySelectorAll(".dist-check").forEach(c => c.checked = true);
+    });
+    document.getElementById("allCategoriesBtn").addEventListener("click", () => {
+        document.querySelectorAll(".cat-check").forEach(c => c.checked = true);
+    });
+    document.getElementById("clearSelectionBtn").addEventListener("click", () => {
+        document.querySelectorAll(".dist-check, .cat-check").forEach(c => c.checked = false);
+    });
+
+    // Promote button
+    document.getElementById("promoteBtn").addEventListener("click", async () => {
+        const user_id = parseInt(document.getElementById("promoteUserSelect").value);
+        const districts = [...document.querySelectorAll(".dist-check:checked")].map(x => parseInt(x.value));
+        const categories = [...document.querySelectorAll(".cat-check:checked")].map(x => parseInt(x.value));
+
+        if (!user_id) return showToast("User select karo", "warning");
+        if (!districts.length) return showToast("At least 1 district select karo", "warning");
+
+        // Build assignments array
+        const assignments = [];
+        if (categories.length === 0) {
+            // Har district ke liye "All Categories" (null) assignment
+            districts.forEach(d => assignments.push({ district_id: d, category_id: null }));
+        } else {
+            // Har combination (district × category)
+            districts.forEach(d => {
+                categories.forEach(c => {
+                    assignments.push({ district_id: d, category_id: c });
+                });
+            });
+        }
+
+        const totalAssignments = assignments.length;
+        const msg = `User ko ${districts.length} district(s) + ${categories.length || "ALL"} category(s) assign karein?\n\nTotal ${totalAssignments} assignment(s) banenge.`;
+
+        if (!confirm(msg)) return;
+
+        try {
+            await fetchJSON("/api/super/promote", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ user_id, assignments })
+            });
+            showToast(`✅ ${totalAssignments} assignment(s) added!`, "success");
+            await loadAdminsList();
+            await loadPromotableUsers();
+            // Clear checkboxes
+            document.querySelectorAll(".dist-check, .cat-check").forEach(c => c.checked = false);
+        } catch (err) {
+            showToast("❌ " + err.message, "error");
+        }
+    });
+
+    await loadAdminsList();
+}
+
+async function loadPromotableUsers() {
+    const sel = document.getElementById("promoteUserSelect");
+    try {
+        const res = await fetch("/api/super/users-list");
+        if (res.ok) {
+            const users = await res.json();
+            sel.innerHTML = '<option value="">— Select User —</option>' +
+                users.map(u => `<option value="${u.id}">${escHtml(u.full_name)} (${escHtml(u.username)})</option>`).join("");
+        } else {
+            sel.innerHTML = '<option value="">No users available</option>';
+        }
+    } catch (e) {
+        sel.innerHTML = '<option value="">No users available</option>';
+    }
+}
+
+async function loadAdminsList() {
+    const box = document.getElementById("adminsList");
+    try {
+        const admins = await fetchJSON("/api/super/admins");
+        if (!admins.length) {
+            box.innerHTML = `<div class="empty-state"><div class="icon">👥</div><p>Koi admin nahi.</p></div>`;
+            return;
+        }
+        box.innerHTML = admins.map(a => {
+            const assigns = (a.assignments || []).map(x =>
+                `<span class="assign-badge">📍 ${escHtml(x.district_name || "All")}${x.category_name ? " • " + escHtml(x.category_name) : ""}</span>`
+            ).join("");
+            return `
+                <div class="admin-news-card" style="border-left-color:var(--primary);">
+                    <div class="admin-news-header">
+                        <div class="admin-news-title">${escHtml(a.full_name)} <small style="color:#64748b;">(${escHtml(a.username)})</small></div>
+                        <button class="btn-danger btn-small" onclick="demoteAdmin(${a.id})">⬇️ Demote</button>
+                    </div>
+                    <div class="admin-assignments-row">${assigns || '<span style="color:#94a3b8;">No assignments</span>'}</div>
+                </div>
+            `;
+        }).join("");
+    } catch (err) {
+        showToast("Error: " + err.message, "error");
+    }
+}
+
+async function demoteAdmin(userId) {
+    if (!confirm("Is admin ko Regular Admin se demote karein? (User ban jayega)")) return;
+    try {
+        await fetchJSON(`/api/super/demote/${userId}`, { method: "POST" });
+        showToast("✅ Admin demoted", "success");
+        await loadAdminsList();
+    } catch (err) {
+        showToast("❌ " + err.message, "error");
+    }
+}
+window.demoteAdmin = demoteAdmin;
+
+// Start with multi version (overrides old initSuperAdmins)
+initSuperAdminsMulti();
+</script>
+</body>
+</html>

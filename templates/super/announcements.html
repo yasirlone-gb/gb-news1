@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Announcements — GB News Super Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/super/dashboard">🏠 Dashboard</a>
+        <a href="/super/admins">👥 Admins</a>
+        <a href="/super/applications">📋 Applications</a>
+        <a href="/super/categories">🏷️ Categories</a>
+        <a href="/super/news">📰 All News</a>
+        <a href="/super/activity">📜 Activity</a>
+        <a href="/super/about">👤 About Page</a>
+        <a href="/super/announcements" class="active">📢 Announcements</a>
+    </nav>
+
+    <div class="upload-card">
+        <h2>📢 Create Announcement</h2>
+        <div class="form-row">
+            <div class="form-field">
+                <label>Title</label>
+                <input type="text" id="annTitle" placeholder="e.g. Maintenance Alert">
+            </div>
+            <div class="form-field">
+                <label>Type</label>
+                <select id="annType">
+                    <option value="info">Info (Blue)</option>
+                    <option value="warning">Warning (Yellow)</option>
+                    <option value="success">Success (Green)</option>
+                    <option value="danger">Danger (Red)</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-field">
+            <label>Message</label>
+            <textarea id="annMessage" placeholder="Full message..."></textarea>
+        </div>
+        <div class="form-row">
+            <div class="form-field">
+                <label>Priority (higher = top)</label>
+                <input type="number" id="annPriority" value="0">
+            </div>
+            <div class="form-field">
+                <label>Dismissible?</label>
+                <select id="annDismissible">
+                    <option value="1">Yes (user can close)</option>
+                    <option value="0">No (always visible)</option>
+                </select>
+            </div>
+        </div>
+        <button id="createAnnBtn" class="btn-primary btn-full">➕ Create Announcement</button>
+    </div>
+
+    <h2 style="font-size:18px;margin-bottom:14px;">📢 All Announcements</h2>
+    <div id="announcementsList"><p class="loading">Loading...</p></div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/super.js') }}"></script>
+<script>initSuperAnnouncements();</script>
+</body>
+</html>

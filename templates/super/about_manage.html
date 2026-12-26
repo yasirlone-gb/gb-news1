@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage About Page — GB News Super Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header id="siteHeader"></header>
+<div class="app">
+    <nav class="portal-nav">
+        <a href="/super/dashboard">🏠 Dashboard</a>
+        <a href="/super/admins">👥 Admins</a>
+        <a href="/super/applications">📋 Applications</a>
+        <a href="/super/categories">🏷️ Categories</a>
+        <a href="/super/news">📰 All News</a>
+        <a href="/super/activity">📜 Activity</a>
+        <a href="/super/about" class="active">👤 About Page</a>
+        <a href="/super/announcements">📢 Announcements</a>
+    </nav>
+
+    <div class="upload-card">
+        <h2>👤 Manage Developer / About Page</h2>
+
+        <!-- Photo upload -->
+        <div class="form-field">
+            <label>Developer Profile Photo</label>
+            <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+                <div id="photoPreview" class="about-photo-preview">Y</div>
+                <input type="file" id="photoInput" accept="image/*">
+                <button id="uploadPhotoBtn" class="btn-secondary btn-small">Upload Photo</button>
+            </div>
+        </div>
+
+        <hr style="margin:20px 0;border:none;border-top:1px solid var(--border);">
+
+        <div class="about-form-grid">
+            <div class="form-field">
+                <label>Developer Name</label>
+                <input type="text" id="dev_name">
+            </div>
+            <div class="form-field">
+                <label>Location</label>
+                <input type="text" id="dev_location">
+            </div>
+            <div class="form-field">
+                <label>Role</label>
+                <input type="text" id="dev_role">
+            </div>
+            <div class="form-field">
+                <label>Motto</label>
+                <input type="text" id="dev_motto">
+            </div>
+            <div class="form-field">
+                <label>GitHub Link</label>
+                <input type="text" id="dev_github">
+            </div>
+            <div class="form-field">
+                <label>Email</label>
+                <input type="text" id="dev_email">
+            </div>
+            <div class="form-field">
+                <label>WhatsApp</label>
+                <input type="text" id="dev_whatsapp">
+            </div>
+            <div class="form-field">
+                <label>Twitter</label>
+                <input type="text" id="dev_twitter">
+            </div>
+            <div class="form-field">
+                <label>Tech Stack (comma-separated)</label>
+                <input type="text" id="dev_tech_stack">
+            </div>
+            <div class="form-field">
+                <label>Version</label>
+                <input type="text" id="dev_version">
+            </div>
+        </div>
+
+        <div class="form-field">
+            <label>Short Bio</label>
+            <textarea id="dev_bio"></textarea>
+        </div>
+        <div class="form-field">
+            <label>Mission</label>
+            <textarea id="dev_mission"></textarea>
+        </div>
+        <div class="form-field">
+            <label>Story</label>
+            <textarea id="dev_story"></textarea>
+        </div>
+        <div class="form-field">
+            <label>Footer Note</label>
+            <input type="text" id="dev_footer_note">
+        </div>
+
+        <button id="saveAboutBtn" class="btn-primary btn-full">💾 Save Changes</button>
+        <div id="aboutMsg" class="form-success" style="display:none;"></div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/super.js') }}"></script>
+<script>initSuperAbout();</script>
+</body>
+</html>
