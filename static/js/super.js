@@ -3,7 +3,7 @@
 // =========================================================
 
 // ==================== DASHBOARD ====================
-let districtChart, categoryChart;
+let districtChart, categoryChart, userDistrictChart;
 
 async function initSuperDashboard() {
     await initCommon("");
@@ -25,10 +25,22 @@ async function initSuperDashboard() {
     } catch (err) {
         showToast("Error: " + err.message, "error");
     }
+
+    // NEW: User Stats (total + role + district-wise)
+    try {
+        const us = await fetchJSON("/api/super/user-stats");
+        document.getElementById("statAllUsers").textContent = us.total;
+        document.getElementById("statReporters").textContent = us.by_role.user || 0;
+        document.getElementById("statAdminCount").textContent = us.by_role.admin || 0;
+        renderUserDistrictChart(us.by_district);
+    } catch (err) {
+        console.error("User stats error:", err);
+    }
 }
 
 function renderDistrictChart(data) {
     const ctx = document.getElementById("districtChart");
+    if (!ctx) return;
     if (districtChart) districtChart.destroy();
     districtChart = new Chart(ctx, {
         type: "bar",
@@ -50,6 +62,7 @@ function renderDistrictChart(data) {
 
 function renderCategoryChart(data) {
     const ctx = document.getElementById("categoryChart");
+    if (!ctx) return;
     if (categoryChart) categoryChart.destroy();
     categoryChart = new Chart(ctx, {
         type: "doughnut",
@@ -64,6 +77,29 @@ function renderCategoryChart(data) {
     });
 }
 
+// NEW: District-wise Users chart
+function renderUserDistrictChart(data) {
+    const ctx = document.getElementById("userDistrictChart");
+    if (!ctx) return;
+    if (userDistrictChart) userDistrictChart.destroy();
+    userDistrictChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: data.map(d => d.district),
+            datasets: [{
+                label: "Users",
+                data: data.map(d => d.cnt),
+                backgroundColor: "#8b5cf6",
+                borderRadius: 6
+            }]
+        },
+        options: {
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+            plugins: { legend: { display: false } }
+        }
+    });
+}
+
 // ==================== ADMINS ====================
 async function initSuperAdmins() {
     await initCommon("");
@@ -72,18 +108,11 @@ async function initSuperAdmins() {
         return;
     }
 
-    // Load dropdowns
-    const [cats, dists, users] = await Promise.all([
+    const [cats, dists] = await Promise.all([
         fetch("/api/categories").then(r => r.json()),
-        fetch("/api/districts").then(r => r.json()),
-        fetch("/api/super/admins").then(r => r.json()).then(async admins => {
-            // Get all users who are NOT admin/super (role = user)
-            const allUsers = await fetch("/api/teacher/students-list").catch(() => []);
-            return allUsers;
-        }).catch(() => [])
+        fetch("/api/districts").then(r => r.json())
     ]);
 
-    // Dropdowns
     const distSel = document.getElementById("promoteDistrictSelect");
     const catSel = document.getElementById("promoteCategorySelect");
     distSel.innerHTML = '<option value="">— Select —</option>' +
@@ -91,7 +120,6 @@ async function initSuperAdmins() {
     catSel.innerHTML = '<option value="">All Categories</option>' +
         cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
 
-    // User dropdown (from API — we'll fetch via a helper or use all users)
     await loadPromotableUsers();
 
     document.getElementById("promoteBtn").addEventListener("click", async () => {
@@ -129,14 +157,8 @@ async function initSuperAdmins() {
 }
 
 async function loadPromotableUsers() {
-    // We need non-admin users. Backend doesn't have a dedicated API yet;
-    // we'll use /api/super/admins to get current admins, then we need a user list.
-    // Better: add a quick endpoint? We don't have one. Fallback: use /api/super/admins + we'll extend if needed.
-    // For now, we'll just use a manual approach: all users from a simple endpoint.
-    // Let's call a generic users list — we'll add this endpoint in backend if missing.
     const sel = document.getElementById("promoteUserSelect");
     try {
-        // Try dedicated endpoint (fallback to empty)
         const res = await fetch("/api/super/users-list");
         if (res.ok) {
             const users = await res.json();

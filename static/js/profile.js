@@ -58,6 +58,9 @@ async function initProfile() {
         document.getElementById("emailInput").value = p.email || "";
         document.getElementById("phoneInput").value = p.phone || "";
         document.getElementById("districtSelect").value = p.district_id || "";
+
+        // Avatar dikhao
+        renderAvatar(p.profile_pic, p.full_name);
     } catch (err) {
         showToast("Profile load fail: " + err.message, "error");
     }
@@ -90,7 +93,6 @@ async function initProfile() {
             });
             msgEl.textContent = "✅ Profile updated!";
             msgEl.style.display = "block";
-            // Update header badge
             CURRENT_USER.full_name = payload.full_name;
             renderHeader("");
         } catch (err) {
@@ -141,6 +143,76 @@ async function initProfile() {
         } catch (err) {
             errEl.textContent = err.message;
             errEl.style.display = "block";
+        }
+    });
+
+    // ================= AVATAR =================
+    setupAvatarUpload();
+}
+
+// ---------- AVATAR FUNCTIONS ----------
+function renderAvatar(picPath, name) {
+    const box = document.getElementById("avatarPreview");
+    if (!box) return;
+    if (picPath) {
+        box.innerHTML = `<img src="/${picPath}" style="width:100%;height:100%;object-fit:cover;">`;
+    } else {
+        const initials = (name || "?").split(" ").map(x => x[0]).join("").substring(0, 2).toUpperCase();
+        box.textContent = initials;
+    }
+}
+
+function setupAvatarUpload() {
+    const btn = document.getElementById("uploadAvatarBtn");
+    if (!btn) return;
+
+    btn.addEventListener("click", async () => {
+        const input = document.getElementById("avatarInput");
+        const msgEl = document.getElementById("avatarMsg");
+        const errEl = document.getElementById("avatarErr");
+        msgEl.style.display = "none";
+        errEl.style.display = "none";
+
+        if (!input.files || !input.files.length) {
+            errEl.textContent = "Pehle photo select karo";
+            errEl.style.display = "block";
+            return;
+        }
+
+        const file = input.files[0];
+        if (file.size > 5 * 1024 * 1024) {
+            errEl.textContent = "File 5 MB se choti honi chahiye";
+            errEl.style.display = "block";
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append("avatar", file);
+
+        btn.disabled = true;
+        btn.textContent = "Uploading...";
+
+        try {
+            const res = await fetch("/api/profile/avatar", { method: "POST", body: fd });
+            const data = await res.json();
+            if (!res.ok) {
+                errEl.textContent = data.error || "Upload fail";
+                errEl.style.display = "block";
+                return;
+            }
+
+            msgEl.textContent = "✅ Profile picture update ho gayi!";
+            msgEl.style.display = "block";
+            renderAvatar(data.path, CURRENT_USER.full_name);
+            CURRENT_USER.profile_pic = data.path;
+            input.value = "";
+            renderHeader("");
+        } catch (err) {
+            errEl.textContent = "Network error: " + err.message;
+            errEl.style.display = "block";
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "📤 Upload Picture";
         }
     });
 }

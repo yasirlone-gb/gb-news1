@@ -134,9 +134,14 @@ function showToast(message, type = "info") {
 // ---------- UTILS ----------
 function timeAgo(dateStr) {
     if (!dateStr) return "";
-    const d = new Date(dateStr.replace(" ", "T"));
+    // SQLite timestamps UTC hain: "YYYY-MM-DD HH:MM:SS" → append Z to mark UTC
+    let iso = dateStr.replace(" ", "T");
+    if (!iso.endsWith("Z")) iso += "Z";
+    const d = new Date(iso);
     const diff = (Date.now() - d.getTime()) / 1000;
-    if (diff < 60) return "just now";
+
+    if (diff < 10) return "just now";
+    if (diff < 60) return Math.floor(diff) + "s ago";
     if (diff < 3600) return Math.floor(diff / 60) + "m ago";
     if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
     if (diff < 604800) return Math.floor(diff / 86400) + "d ago";
@@ -233,7 +238,12 @@ function renderHeader(activePage = "") {
 
                 ${isLoggedIn
                     ? `<a href="${dashUrl}" class="btn-secondary btn-small" data-i18n="nav_dashboard">Dashboard</a>
-                       <a href="/profile" class="btn-secondary btn-small">👤 Profile</a>
+                       <a href="/profile" class="btn-secondary btn-small" style="display:flex;align-items:center;gap:6px;padding:5px 10px;">
+                           ${CURRENT_USER.profile_pic
+                               ? `<img src="/${CURRENT_USER.profile_pic}" style="width:24px;height:24px;border-radius:50%;object-fit:cover;">`
+                               : `<span style="width:24px;height:24px;border-radius:50%;background:var(--primary);color:white;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">${(CURRENT_USER.full_name || "?").charAt(0).toUpperCase()}</span>`}
+                           Profile
+                       </a>
                        <button class="btn-danger btn-small" onclick="logout()" data-i18n="nav_logout">Logout</button>`
                     : `<a href="/login" class="btn-secondary btn-small" data-i18n="nav_login">Login</a>
                        <a href="/register" class="btn-primary btn-small" data-i18n="nav_register">Register</a>`
@@ -281,4 +291,19 @@ async function initCommon(activePage = "") {
     await checkAuth();
     renderHeader(activePage);
     await loadAnnouncements();
+    setupScrollTopButton();
+}
+// ---------- SCROLL-TO-TOP BUTTON ----------
+function setupScrollTopButton() {
+    if (document.getElementById("scrollTopBtn")) return;
+    const btn = document.createElement("button");
+    btn.id = "scrollTopBtn";
+    btn.innerHTML = "↑";
+    btn.title = "Back to top";
+    document.body.appendChild(btn);
+    btn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    window.addEventListener("scroll", () => {
+        if (window.scrollY > 400) btn.classList.add("show");
+        else btn.classList.remove("show");
+    });
 }

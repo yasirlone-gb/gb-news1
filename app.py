@@ -2,7 +2,8 @@ import os
 import json
 import sqlite3
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
+import secrets
 from functools import wraps
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -21,8 +22,9 @@ UPLOAD_BASE = os.path.join(BASE_DIR, "static", "uploads")
 IMAGE_DIR = os.path.join(UPLOAD_BASE, "images")
 VIDEO_DIR = os.path.join(UPLOAD_BASE, "videos")
 DEV_DIR = os.path.join(UPLOAD_BASE, "developer")
+AVATAR_DIR = os.path.join(UPLOAD_BASE, "avatars")
 
-for d in [UPLOAD_BASE, IMAGE_DIR, VIDEO_DIR, DEV_DIR]:
+for d in [UPLOAD_BASE, IMAGE_DIR, VIDEO_DIR, DEV_DIR, AVATAR_DIR]:
     os.makedirs(d, exist_ok=True)
 
 ALLOWED_IMAGES = {"jpg", "jpeg", "png", "webp"}
@@ -234,6 +236,16 @@ def init_db():
         )
     """)
 
+    # ---- MIGRATION: forgot password columns (safe) ----
+    cursor.execute("PRAGMA table_info(users)")
+    user_cols = [c[1] for c in cursor.fetchall()]
+    if "reset_code" not in user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN reset_code TEXT DEFAULT NULL")
+    if "reset_code_expiry" not in user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN reset_code_expiry TEXT DEFAULT NULL")
+    if "profile_pic" not in user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN profile_pic TEXT DEFAULT NULL")
+
     # ---- SEED DISTRICTS ----
     cursor.execute("SELECT COUNT(*) FROM districts")
     if cursor.fetchone()[0] == 0:
@@ -404,8 +416,6 @@ def page_role_required(role):
     return decorator
 
 def admin_can_moderate(admin_id, district_id, category_id):
-    """Check if admin has assignment covering this district/category (NULL = all).
-    Super Admin hamesha allowed."""
     conn = get_conn()
     user = conn.execute("SELECT role FROM users WHERE id = ?", (admin_id,)).fetchone()
     if user and user["role"] == "super_admin":
@@ -446,11 +456,17 @@ def login_page():
         if role == "admin": return redirect("/admin/dashboard")
         return redirect("/user/dashboard")
     return render_template("public/login.html")
+
 @app.route("/profile")
 def profile_page():
     if "user_id" not in session:
         return redirect(url_for("login_page"))
     return render_template("shared/profile.html")
+
+@app.route("/forgot-password")
+def forgot_password_page():
+    return render_template("public/forgot_password.html")
+
 @app.route("/register")
 def register_page():
     return render_template("public/register.html")
@@ -467,36 +483,42 @@ def forbidden_page():
 def user_dashboard_page():
     return render_template("user/dashboard.html")
 
+
 @app.route("/user/upload")
-@page_role_required("user")
 def user_upload_page():
+    if "user_id" not in session:
+        return redirect(url_for("login_page"))
     return render_template("user/upload.html")
+
 
 @app.route("/user/edit/<int:news_id>")
 @page_role_required("user")
 def user_edit_page(news_id):
     return render_template("user/edit_news.html", news_id=news_id)
 
+
 @app.route("/user/my-news")
 @page_role_required("user")
 def user_my_news_page():
     return render_template("user/my_news.html")
+
 
 @app.route("/user/apply-admin")
 @page_role_required("user")
 def user_apply_admin_page():
     return render_template("user/apply_admin.html")
 
+
 @app.route("/user/profile")
 @page_role_required("user")
 def user_profile_page():
-    return render_template("user/profile.html")
+    return render_template("shared/profile.html")
+
 
 @app.route("/user/bookmarks")
 @page_role_required("user")
 def user_bookmarks_page():
     return render_template("user/bookmarks.html")
-
 # =====================================================================
 # ADMIN PAGES
 # =====================================================================
@@ -578,6 +600,8 @@ def api_register():
 
     if not full_name or not username or not password:
         return jsonify({"error": "Full name, username aur password zaroori hain"}), 400
+    if not email and not phone:
+        return jsonify({"error": "Email ya phone mein se ek zaroori hai"}), 400
     if len(password) < 4:
         return jsonify({"error": "Password kam se kam 4 characters ka ho"}), 400
 
@@ -606,6 +630,83 @@ def api_register():
         "message": "Registration successful",
         "user": {"id": uid, "full_name": full_name, "username": username, "role": "user"}
     }), 201
+
+
+# ---------- FORGOT PASSWORD ----------
+@app.route("/api/forgot-password/request", methods=["POST"])
+def api_forgot_password_request():
+    data = request.get_json() or {}
+    identifier = (data.get("identifier") or "").strip()
+
+    if not identifier:
+        return jsonify({"error": "Username, email ya phone daalo"}), 400
+
+    conn = get_conn()
+    user = conn.execute("""
+        SELECT id, full_name, username, email, phone FROM users
+        WHERE username = ? OR email = ? OR phone = ?
+    """, (identifier, identifier, identifier)).fetchone()
+
+    if not user:
+        conn.close()
+        return jsonify({"error": "Is username/email/phone se koi account nahi mila"}), 404
+
+    code = str(secrets.randbelow(900000) + 100000)
+    expiry = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+
+    conn.execute("""
+        UPDATE users SET reset_code = ?, reset_code_expiry = ? WHERE id = ?
+    """, (code, expiry, user["id"]))
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        "message": "Recovery code generate ho gaya (10 min valid)",
+        "demo_code": code,
+        "user_masked": {
+            "full_name": user["full_name"],
+            "username": user["username"]
+        }
+    }), 200
+
+
+@app.route("/api/forgot-password/reset", methods=["POST"])
+def api_forgot_password_reset():
+    data = request.get_json() or {}
+    identifier = (data.get("identifier") or "").strip()
+    code = (data.get("code") or "").strip()
+    new_password = data.get("new_password") or ""
+
+    if not identifier or not code or not new_password:
+        return jsonify({"error": "Saari fields zaroori hain"}), 400
+    if len(new_password) < 4:
+        return jsonify({"error": "Password kam se kam 4 characters ka ho"}), 400
+
+    conn = get_conn()
+    user = conn.execute("""
+        SELECT id, reset_code, reset_code_expiry FROM users
+        WHERE username = ? OR email = ? OR phone = ?
+    """, (identifier, identifier, identifier)).fetchone()
+
+    if not user:
+        conn.close()
+        return jsonify({"error": "User not found"}), 404
+    if not user["reset_code"] or user["reset_code"] != code:
+        conn.close()
+        return jsonify({"error": "Code ghalat hai"}), 400
+    if user["reset_code_expiry"] < datetime.now().strftime("%Y-%m-%d %H:%M:%S"):
+        conn.close()
+        return jsonify({"error": "Code expire ho gaya, dobara request karo"}), 400
+
+    conn.execute("""
+        UPDATE users SET password_hash = ?, reset_code = NULL, reset_code_expiry = NULL
+        WHERE id = ?
+    """, (generate_password_hash(new_password), user["id"]))
+    conn.commit()
+    conn.close()
+
+    return jsonify({"message": "Password reset ho gaya! Ab login karo"}), 200
+
 
 @app.route("/api/login", methods=["POST"])
 def api_login():
@@ -638,22 +739,34 @@ def api_login():
         }
     }), 200
 
+
 @app.route("/api/logout", methods=["POST"])
 def api_logout():
     session.clear()
     return jsonify({"message": "Logged out"}), 200
 
+
 @app.route("/api/me")
 def api_me():
     if "user_id" not in session:
         return jsonify({"logged_in": False}), 200
+
+    conn = get_conn()
+    u = conn.execute("SELECT profile_pic FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+    conn.close()
+
     return jsonify({
         "logged_in": True,
         "user": {
-            "id": session["user_id"], "full_name": session["full_name"],
-            "username": session["username"], "role": session["role"]
+            "id": session["user_id"],
+            "full_name": session["full_name"],
+            "username": session["username"],
+            "role": session["role"],
+            "profile_pic": u["profile_pic"] if u else None
         }
     }), 200
+
+
 @app.route("/api/profile", methods=["PUT"])
 @login_required
 def api_update_profile():
@@ -667,7 +780,6 @@ def api_update_profile():
         return jsonify({"error": "Full name zaroori hai"}), 400
 
     conn = get_conn()
-    # Email duplicate check (agar doosre user ke paas same email hai)
     if email:
         existing = conn.execute(
             "SELECT id FROM users WHERE email = ? AND id != ?",
@@ -684,8 +796,29 @@ def api_update_profile():
     conn.commit()
     conn.close()
 
-    session["full_name"] = full_name  # session update
+    session["full_name"] = full_name
     return jsonify({"message": "Profile updated"}), 200
+
+
+@app.route("/api/profile/avatar", methods=["POST"])
+@login_required
+def api_upload_avatar():
+    if "avatar" not in request.files:
+        return jsonify({"error": "No file"}), 400
+    f = request.files["avatar"]
+    if f.filename == "":
+        return jsonify({"error": "File ka naam khali hai"}), 400
+
+    rel = save_upload(f, AVATAR_DIR, ALLOWED_IMAGES)
+    if not rel:
+        return jsonify({"error": "Sirf jpg/png/webp allowed"}), 400
+
+    conn = get_conn()
+    conn.execute("UPDATE users SET profile_pic = ? WHERE id = ?", (rel, session["user_id"]))
+    conn.commit()
+    conn.close()
+
+    return jsonify({"path": rel, "message": "Profile picture update ho gayi"}), 200
 
 
 @app.route("/api/change-password", methods=["POST"])
@@ -697,10 +830,8 @@ def api_change_password():
 
     if not current_password or not new_password:
         return jsonify({"error": "Current aur new password dono zaroori hain"}), 400
-
     if len(new_password) < 4:
         return jsonify({"error": "Naya password kam se kam 4 characters ka ho"}), 400
-
     if current_password == new_password:
         return jsonify({"error": "Naya password purane se mukhtalif ho"}), 400
 
@@ -730,7 +861,7 @@ def api_get_profile():
     conn = get_conn()
     user = conn.execute("""
         SELECT u.id, u.full_name, u.username, u.email, u.phone,
-               u.district_id, u.role, d.name AS district_name
+               u.district_id, u.role, u.profile_pic, d.name AS district_name
         FROM users u LEFT JOIN districts d ON u.district_id = d.id
         WHERE u.id = ?
     """, (session["user_id"],)).fetchone()
@@ -738,8 +869,10 @@ def api_get_profile():
     if not user:
         return jsonify({"error": "User not found"}), 404
     return jsonify(dict(user))
+
+
 # =====================================================================
-# META APIs (districts, categories, about, announcements)
+# META APIs
 # =====================================================================
 @app.route("/api/districts")
 def api_districts():
@@ -748,6 +881,7 @@ def api_districts():
     conn.close()
     return jsonify([dict(r) for r in rows])
 
+
 @app.route("/api/categories")
 def api_categories():
     conn = get_conn()
@@ -755,12 +889,14 @@ def api_categories():
     conn.close()
     return jsonify([dict(r) for r in rows])
 
+
 @app.route("/api/about")
 def api_about():
     conn = get_conn()
     rows = conn.execute("SELECT key, value FROM site_settings").fetchall()
     conn.close()
     return jsonify({r["key"]: r["value"] for r in rows})
+
 
 @app.route("/api/announcements")
 def api_public_announcements():
@@ -776,9 +912,244 @@ def api_public_announcements():
     """, (now, now)).fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
+# =====================================================================
+# SMART CHATBOT API
+# =====================================================================
+import urllib.request
+import urllib.parse
+import re as _re
+
+# Greeting words
+_GREETINGS = [
+    "hello", "hi", "hey", "salam", "salaam", "assalam", "assalamualaikum",
+    "السلام", "ہیلو", "سلام", "good morning", "good evening", "good afternoon",
+    "gud morning", "gud evening", "gud afternoon", "namaste", "adaab"
+]
+
+# About-app patterns
+_ABOUT_APP = [
+    "this application", "this app", "about this", "about gb news",
+    "gb news ke baare", "application ke baare", "app ke baare",
+    "who are you", "what are you", "tum kaun", "aap kaun",
+    "what is gb news", "gb news kya hai", "tell me about yourself",
+    "what can you do", "tum kya kar sakte", "app kya hai", "application kya hai",
+    "tumhara naam", "your name", "aap kaun ho", "what is this app"
+]
+
+# Stop words
+_STOP_WORDS = {
+    "what", "is", "the", "a", "an", "of", "in", "on", "at", "to", "for",
+    "and", "or", "but", "with", "about", "from", "by", "how", "when",
+    "where", "who", "why", "which", "this", "that", "these", "those",
+    "tell", "me", "my", "your", "you", "i", "am", "are", "was", "were",
+    "be", "been", "being", "have", "has", "had", "do", "does", "did",
+    "will", "would", "can", "could", "should", "may", "might", "must",
+    "application", "app", "system", "please", "give", "show", "find",
+    "get", "know", "want", "need", "like", "some", "any", "all", "more",
+    "latest", "new", "recent", "today", "now", "here", "there", "then",
+    "very", "just", "also", "so", "if", "because", "while",
+    "anyone", "someone", "something", "anything", "everything", "nothing",
+    "kya", "hai", "hain", "ka", "ki", "ke", "ko", "se", "me", "mein",
+    "par", "ne", "ye", "yeh", "wo", "woh", "kab", "kahan", "kaun",
+    "kaise", "kyun", "kitna", "kitne", "mujhe", "mujhy", "batao",
+    "bata", "dedo", "do", "aur", "ya", "jo", "is", "us",
+    "baare", "baray", "bare", "kuch", "kuchh", "koi", "kabhi",
+    "acha", "achha", "theek", "thik", "sahi", "galat", "phir", "bhi",
+    "ہوں", "تھا", "تھی", "تھے", "ابھی", "اب", "کیا", "کچھ", "کہ", "اور"
+}
+
+
+@app.route("/api/chat", methods=["POST"])
+def api_chat():
+    data = request.get_json() or {}
+    question = (data.get("question") or "").strip()
+    lang = (data.get("lang") or "en").strip()
+
+    if not question or len(question) < 2:
+        return jsonify({"error": "Sawal zaroori hai"}), 400
+
+    q_lower = question.lower().strip()
+    words_in_q = q_lower.replace("?", "").replace("!", "").replace(",", "").replace(".", "").split()
+
+    # ---- 1. ABOUT-APP CHECK (PEHLE) ----
+    if any(p in q_lower for p in _ABOUT_APP):
+        if lang == "ur":
+            msg = "📱 <strong>GB News</strong> ایک کمیونٹی ڈریون نیوز پلیٹ فارم ہے جہاں گلگت بلتستان کی مقامی خبریں شائع ہوتی ہیں۔ ہر خبر کو اس ضلع کا تصدیق شدہ ایڈمن منظور کرتا ہے۔"
+        else:
+            msg = "📱 <strong>GB News</strong> ek community-driven news platform hai jahan Gilgit-Baltistan ki local khabrein publish hoti hain. Har news ko us district ka verified admin approve karta hai. Aap yahan news padh sakte hain, upload kar sakte hain, comment aur reaction de sakte hain."
+        return jsonify({"answer": msg, "source": "about_app", "news_used": [], "keywords": []}), 200
+
+    # ---- 2. GREETING CHECK (sirf chota question) ----
+    if len(words_in_q) <= 4 and any(w in _GREETINGS for w in words_in_q):
+        if lang == "ur":
+            msg = "👋 السلام علیکم! میں GB News Assistant ہوں۔ آپ کسی بھی ضلع، کیٹیگری یا خبر کے بارے میں سوال پوچھ سکتے ہیں۔"
+        else:
+            msg = "👋 Assalam-o-Alaikum! Main GB News Assistant hoon. Aap kisi bhi district, category ya news ke baare mein sawal pooch sakte hain."
+        return jsonify({"answer": msg, "source": "greeting", "news_used": [], "keywords": []}), 200
+
+    # ---- 3. KEYWORDS ----
+    keywords = extract_keywords(question)
+
+    # ---- 4. NEWS SEARCH ----
+    news_results = search_news_for_chat(keywords, question) if keywords else []
+
+    if news_results:
+        answer = build_news_answer(news_results, question, lang)
+        return jsonify({
+            "answer": answer,
+            "source": "news",
+            "news_used": [{"id": n["id"], "title": n["title_en"] or n["title_ur"]} for n in news_results[:3]],
+            "keywords": keywords
+        }), 200
+
+    # ---- 5. WIKIPEDIA FALLBACK ----
+    if keywords:
+        wiki_answer = search_wikipedia(" ".join(keywords[:4]), lang)
+        if wiki_answer:
+            return jsonify({
+                "answer": wiki_answer,
+                "source": "wikipedia",
+                "news_used": [],
+                "keywords": keywords
+            }), 200
+
+    # ---- 6. POLITE REFUSAL ----
+    if lang == "ur":
+        msg = "Maaf kijiye, mujhe is baare mein koi maloomat nahi mili. Aap kisi district (Gilgit, Hunza, Skardu) ya category (sports, health, education) ke baare mein poochein."
+    else:
+        msg = "Sorry, mujhe is baare mein koi maloomat nahi mili. Aap kisi district (Gilgit, Hunza, Skardu) ya category (sports, health, education) ke baare mein poochein."
+
+    return jsonify({"answer": msg, "source": "none", "news_used": [], "keywords": keywords}), 200
+
+
+def extract_keywords(text):
+    text_lower = text.lower()
+    words = _re.findall(r"[a-zA-Z]+", text_lower)
+    urdu_words = _re.findall(r"[\u0600-\u06FF]+", text_lower)
+    all_words = words + urdu_words
+
+    keywords = [w for w in all_words if w not in _STOP_WORDS and len(w) > 2]
+
+    seen = set()
+    result = []
+    for k in keywords:
+        if k not in seen:
+            seen.add(k)
+            result.append(k)
+    return result[:8]
+
+
+def search_news_for_chat(keywords, full_question):
+    if not keywords:
+        return []
+
+    conn = get_conn()
+    all_news = conn.execute("""
+        SELECT n.*, c.name AS category_name, d.name AS district_name, u.full_name AS author_name
+        FROM news n
+        JOIN categories c ON n.category_id = c.id
+        JOIN districts d ON n.district_id = d.id
+        JOIN users u ON n.author_id = u.id
+        WHERE n.status = 'approved'
+        ORDER BY n.created_at DESC
+        LIMIT 500
+    """).fetchall()
+    conn.close()
+
+    if not all_news:
+        return []
+
+    scored = []
+    q_lower = full_question.lower()
+
+    for n in all_news:
+        score = 0
+        title = (n["title_en"] or "").lower()
+        title_ur = (n["title_ur"] or "").lower()
+        content = (n["content_en"] or "").lower()
+        content_ur = (n["content_ur"] or "").lower()
+        category = (n["category_name"] or "").lower()
+        district = (n["district_name"] or "").lower()
+
+        for kw in keywords:
+            kw_lower = kw.lower()
+            if kw_lower in title or kw_lower in title_ur:
+                score += 10
+            if kw_lower in category or kw_lower in district:
+                score += 6
+            if kw_lower in content or kw_lower in content_ur:
+                score += 3
+
+        if q_lower in title or q_lower in content:
+            score += 20
+
+        if score > 0:
+            scored.append({"news": n, "score": score})
+
+    # Minimum score 6 (category/district match accept)
+    scored = [s for s in scored if s["score"] >= 6]
+
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return [s["news"] for s in scored[:3]]
+
+
+def build_news_answer(news_list, question, lang):
+    n = news_list[0]
+
+    if lang == "ur":
+        title = n["title_ur"] or n["title_en"]
+        content = n["content_ur"] or n["content_en"]
+        intro = f"📰 <strong>{title}</strong><br><br>"
+        body = content[:400] + ("..." if len(content) > 400 else "")
+        meta = f"<br><br>📍 <em>{n['district_name']} • {n['category_name']} • {n['author_name']}</em>"
+        link = f"<br><a href='/news/{n['id']}' style='color:#0f766e;font-weight:600;text-decoration:underline;'>📖 Full news padhein →</a>"
+        extra = ""
+        if len(news_list) > 1:
+            extra = "<br><br><strong>Mazeed related news:</strong><br>"
+            for x in news_list[1:3]:
+                extra += f"• <a href='/news/{x['id']}' style='color:#0f766e;text-decoration:underline;'>{x['title_ur'] or x['title_en']}</a><br>"
+        return intro + body + meta + link + extra
+    else:
+        title = n["title_en"]
+        content = n["content_en"]
+        intro = f"📰 <strong>{title}</strong><br><br>"
+        body = content[:400] + ("..." if len(content) > 400 else "")
+        meta = f"<br><br>📍 <em>{n['district_name']} • {n['category_name']} • {n['author_name']}</em>"
+        link = f"<br><a href='/news/{n['id']}' style='color:#0f766e;font-weight:600;text-decoration:underline;'>📖 Read full news →</a>"
+        extra = ""
+        if len(news_list) > 1:
+            extra = "<br><br><strong>More related news:</strong><br>"
+            for x in news_list[1:3]:
+                extra += f"• <a href='/news/{x['id']}' style='color:#0f766e;text-decoration:underline;'>{x['title_en']}</a><br>"
+        return intro + body + meta + link + extra
+
+
+def search_wikipedia(question, lang="en"):
+    try:
+        wiki_lang = "ur" if lang == "ur" else "en"
+        query = urllib.parse.quote(question[:100])
+        url = f"https://{wiki_lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={query}&format=json&srlimit=1"
+
+        req = urllib.request.Request(url, headers={"User-Agent": "GBNewsBot/1.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        results = data.get("query", {}).get("search", [])
+        if not results:
+            return None
+
+        title = results[0]["title"]
+        snippet = results[0]["snippet"]
+        snippet = _re.sub(r"<[^>]+>", "", snippet)
+        snippet = snippet.replace("&quot;", '"').replace("&amp;", "&").replace("&#039;", "'")
+
+        return f"🌐 <strong>{title}</strong><br><br>{snippet}...<br><br><em>Source: Wikipedia</em>"
+    except Exception as e:
+        print("Wikipedia error:", e)
+        return None
 
 # =====================================================================
-# NEWS APIs (public + user)
+# NEWS APIs
 # =====================================================================
 def _news_row_to_dict(row, lang="en", full=False):
     d = dict(row)
@@ -801,6 +1172,7 @@ def _news_row_to_dict(row, lang="en", full=False):
     else:
         d.pop("media_json", None)
     return d
+
 
 @app.route("/api/news")
 def api_news_list():
@@ -848,10 +1220,7 @@ def api_news_list():
     """, params + [per_page, offset]).fetchall()
     conn.close()
 
-    items = []
-    for r in rows:
-        d = _news_row_to_dict(r, lang=lang, full=False)
-        items.append(d)
+    items = [_news_row_to_dict(r, lang=lang, full=False) for r in rows]
 
     return jsonify({
         "items": items,
@@ -861,13 +1230,15 @@ def api_news_list():
         "total_pages": (total + per_page - 1) // per_page
     })
 
+
 @app.route("/api/news/<int:news_id>")
 def api_news_detail(news_id):
     lang = request.args.get("lang", "en")
     conn = get_conn()
     row = conn.execute("""
         SELECT n.*, c.name AS category_name, c.color AS category_color,
-               d.name AS district_name, u.full_name AS author_name, u.username AS author_username
+               d.name AS district_name, u.full_name AS author_name, u.username AS author_username,
+               u.profile_pic AS author_profile_pic
         FROM news n
         JOIN categories c ON n.category_id = c.id
         JOIN districts d ON n.district_id = d.id
@@ -900,6 +1271,7 @@ def api_news_detail(news_id):
         d["bookmarked"] = False
     return jsonify(d)
 
+
 @app.route("/api/news/<int:news_id>/view", methods=["POST"])
 def api_news_view(news_id):
     conn = get_conn()
@@ -908,7 +1280,7 @@ def api_news_view(news_id):
     conn.close()
     return jsonify({"ok": True}), 200
 
-# ---- User upload (multi-media unlimited + bilingual) ----
+
 @app.route("/api/news", methods=["POST"])
 @role_required("user", "admin", "super_admin")
 def api_news_create():
@@ -923,7 +1295,6 @@ def api_news_create():
     if not title_en or not content_en or not category_id or not district_id:
         return jsonify({"error": "Title, content, category aur district zaroori hain"}), 400
 
-    # Media (unlimited images + videos)
     media = []
     files = request.files.getlist("images") + request.files.getlist("videos")
     for f in files:
@@ -958,6 +1329,7 @@ def api_news_create():
     log_activity(session["user_id"], "created_news", "news", nid, f"status={status}")
     return jsonify({"id": nid, "status": status, "message": "News submitted"}), 201
 
+
 @app.route("/api/my-news")
 @role_required("user")
 def api_my_news():
@@ -982,6 +1354,7 @@ def api_my_news():
         result.append(d)
     return jsonify(result)
 
+
 @app.route("/api/news/<int:news_id>", methods=["PUT"])
 @role_required("user")
 def api_user_edit_news(news_id):
@@ -1002,13 +1375,12 @@ def api_user_edit_news(news_id):
     category_id = request.form.get("category_id") or row["category_id"]
     district_id = request.form.get("district_id") or row["district_id"]
 
-    # Merge media (keep existing + add new)
     try:
         media = json.loads(row["media_json"] or "[]")
     except Exception:
         media = []
 
-    remove_paths = request.form.getlist("remove_media")  # list of paths to remove
+    remove_paths = request.form.getlist("remove_media")
     if remove_paths:
         media = [m for m in media if m.get("path") not in remove_paths]
 
@@ -1037,6 +1409,7 @@ def api_user_edit_news(news_id):
     log_activity(session["user_id"], "edited_news", "news", news_id)
     return jsonify({"message": "News updated, re-submitted for approval"}), 200
 
+
 @app.route("/api/news/<int:news_id>", methods=["DELETE"])
 @role_required("user")
 def api_user_delete_news(news_id):
@@ -1054,8 +1427,9 @@ def api_user_delete_news(news_id):
     conn.close()
     return jsonify({"message": "Deleted"}), 200
 
+
 # =====================================================================
-# ADMIN APPLICATION APIs (user)
+# ADMIN APPLICATION APIs
 # =====================================================================
 @app.route("/api/admin-application", methods=["POST"])
 @role_required("user")
@@ -1087,6 +1461,7 @@ def api_apply_admin():
     conn.close()
     return jsonify({"id": aid, "message": "Application submitted"}), 201
 
+
 @app.route("/api/admin-application")
 @role_required("user")
 def api_my_application():
@@ -1100,6 +1475,7 @@ def api_my_application():
     """, (session["user_id"],)).fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
+
 
 # =====================================================================
 # SOCIAL APIs
@@ -1131,7 +1507,6 @@ def api_news_reaction(news_id):
         conn.execute("INSERT INTO news_reactions (news_id, user_id, reaction) VALUES (?, ?, ?)",
                      (news_id, session["user_id"], reaction))
         action = "added"
-        # Notification to author (only on new reaction, not self)
         if news["author_id"] != session["user_id"]:
             conn.execute("""
                 INSERT INTO notifications (user_id, type, target_type, target_id, actor_id, message)
@@ -1144,6 +1519,7 @@ def api_news_reaction(news_id):
     conn.commit()
     conn.close()
     return jsonify({"action": action, "reaction": reaction if action != "removed" else None, "total": total}), 200
+
 
 @app.route("/api/news/<int:news_id>/reactions")
 def api_news_reactions(news_id):
@@ -1160,12 +1536,13 @@ def api_news_reactions(news_id):
     breakdown = {r["reaction"]: r["cnt"] for r in rows}
     return jsonify({"breakdown": breakdown, "total": sum(breakdown.values()), "my_reaction": my})
 
-# ---- Comments (nested) ----
+
 @app.route("/api/news/<int:news_id>/comments", methods=["GET"])
 def api_get_comments(news_id):
     conn = get_conn()
     rows = conn.execute("""
-        SELECT c.*, u.full_name AS author_name, u.username AS author_username
+        SELECT c.*, u.full_name AS author_name, u.username AS author_username,
+               u.profile_pic AS author_profile_pic
         FROM comments c JOIN users u ON c.user_id = u.id
         WHERE c.news_id = ? AND c.is_hidden = 0
         ORDER BY c.created_at ASC
@@ -1192,6 +1569,7 @@ def api_get_comments(news_id):
     for r in roots:
         attach(r)
     return jsonify(roots)
+
 
 @app.route("/api/news/<int:news_id>/comments", methods=["POST"])
 @login_required
@@ -1225,15 +1603,12 @@ def api_add_comment(news_id):
     conn.commit()
     cid = cur.lastrowid
 
-    # Notifications
-    # 1. News author
     if news["author_id"] != session["user_id"]:
         conn.execute("""
             INSERT INTO notifications (user_id, type, target_type, target_id, actor_id, message)
             VALUES (?, 'comment', 'news', ?, ?, ?)
         """, (news["author_id"], news_id, session["user_id"],
               f"{session['full_name']} ne aapki news par comment kiya"))
-    # 2. Parent comment author (reply)
     if parent_author and parent_author != session["user_id"]:
         conn.execute("""
             INSERT INTO notifications (user_id, type, target_type, target_id, actor_id, message)
@@ -1246,6 +1621,7 @@ def api_add_comment(news_id):
     conn.commit()
     conn.close()
     return jsonify({"id": cid, "message": "Comment added"}), 201
+
 
 @app.route("/api/comments/<int:comment_id>", methods=["PUT"])
 @login_required
@@ -1269,6 +1645,7 @@ def api_edit_comment(comment_id):
     conn.close()
     return jsonify({"message": "Updated"}), 200
 
+
 @app.route("/api/comments/<int:comment_id>", methods=["DELETE"])
 @login_required
 def api_delete_comment(comment_id):
@@ -1288,6 +1665,7 @@ def api_delete_comment(comment_id):
     conn.close()
     return jsonify({"message": "Deleted"}), 200
 
+
 @app.route("/api/comments/<int:comment_id>/hide", methods=["POST"])
 @role_required("admin", "super_admin")
 def api_hide_comment(comment_id):
@@ -1305,7 +1683,7 @@ def api_hide_comment(comment_id):
     conn.close()
     return jsonify({"message": "Comment hidden"}), 200
 
-# ---- Bookmarks ----
+
 @app.route("/api/news/<int:news_id>/bookmark", methods=["POST"])
 @login_required
 def api_toggle_bookmark(news_id):
@@ -1322,6 +1700,7 @@ def api_toggle_bookmark(news_id):
     conn.commit()
     conn.close()
     return jsonify({"bookmarked": state}), 200
+
 
 @app.route("/api/bookmarks")
 @login_required
@@ -1346,7 +1725,7 @@ def api_my_bookmarks():
         out.append(d)
     return jsonify(out)
 
-# ---- Notifications ----
+
 @app.route("/api/notifications")
 @login_required
 def api_notifications():
@@ -1359,6 +1738,7 @@ def api_notifications():
     conn.close()
     return jsonify([dict(r) for r in rows])
 
+
 @app.route("/api/notifications/unread-count")
 @login_required
 def api_notif_unread():
@@ -1367,6 +1747,7 @@ def api_notif_unread():
                        (session["user_id"],)).fetchone()[0]
     conn.close()
     return jsonify({"count": cnt})
+
 
 @app.route("/api/notifications/read-all", methods=["POST"])
 @login_required
@@ -1377,8 +1758,9 @@ def api_notif_read_all():
     conn.close()
     return jsonify({"message": "All read"}), 200
 
+
 # =====================================================================
-# ADMIN APIs (Regular Admin)
+# ADMIN APIs
 # =====================================================================
 def _get_admin_scope():
     conn = get_conn()
@@ -1387,11 +1769,11 @@ def _get_admin_scope():
     conn.close()
     return [(r["district_id"], r["category_id"]) for r in rows]
 
+
 @app.route("/api/admin/pending")
 @role_required("admin", "super_admin")
 def api_admin_pending():
     conn = get_conn()
-    # Super Admin ke liye sab pending dikhao
     if session.get("role") == "super_admin":
         rows = conn.execute("""
             SELECT n.*, c.name AS category_name, c.color AS category_color,
@@ -1413,7 +1795,6 @@ def api_admin_pending():
             out.append(d)
         return jsonify(out)
 
-    # Regular Admin ke liye scoped
     assignments = _get_admin_scope()
     all_rows = conn.execute("""
         SELECT n.*, c.name AS category_name, c.color AS category_color,
@@ -1441,11 +1822,11 @@ def api_admin_pending():
             out.append(d)
     return jsonify(out)
 
+
 @app.route("/api/admin/approved")
 @role_required("admin", "super_admin")
 def api_admin_approved():
     conn = get_conn()
-    # Super Admin ke liye sab approved dikhao
     if session.get("role") == "super_admin":
         rows = conn.execute("""
             SELECT n.*, c.name AS category_name, c.color AS category_color,
@@ -1467,7 +1848,6 @@ def api_admin_approved():
             out.append(d)
         return jsonify(out)
 
-    # Regular Admin ke liye scoped
     assignments = _get_admin_scope()
     all_rows = conn.execute("""
         SELECT n.*, c.name AS category_name, c.color AS category_color,
@@ -1495,6 +1875,7 @@ def api_admin_approved():
             out.append(d)
     return jsonify(out)
 
+
 @app.route("/api/admin/news/<int:news_id>/approve", methods=["POST"])
 @role_required("admin", "super_admin")
 def api_admin_approve(news_id):
@@ -1515,6 +1896,7 @@ def api_admin_approve(news_id):
     conn.close()
     log_activity(session["user_id"], "approved_news", "news", news_id)
     return jsonify({"message": "Approved"}), 200
+
 
 @app.route("/api/admin/news/<int:news_id>/reject", methods=["POST"])
 @role_required("admin", "super_admin")
@@ -1539,6 +1921,7 @@ def api_admin_reject(news_id):
     log_activity(session["user_id"], "rejected_news", "news", news_id, reason)
     return jsonify({"message": "Rejected"}), 200
 
+
 @app.route("/api/admin/news/<int:news_id>", methods=["DELETE"])
 @role_required("admin", "super_admin")
 def api_admin_delete_news(news_id):
@@ -1555,6 +1938,7 @@ def api_admin_delete_news(news_id):
     conn.close()
     log_activity(session["user_id"], "deleted_news", "news", news_id)
     return jsonify({"message": "Deleted"}), 200
+
 
 @app.route("/api/admin/news/<int:news_id>", methods=["PUT"])
 @role_required("admin", "super_admin")
@@ -1603,6 +1987,7 @@ def api_admin_edit_news(news_id):
     log_activity(session["user_id"], "admin_edited_news", "news", news_id)
     return jsonify({"message": "Updated"}), 200
 
+
 @app.route("/api/admin/stats")
 @role_required("admin", "super_admin")
 def api_admin_stats():
@@ -1626,6 +2011,7 @@ def api_admin_stats():
         "approved": count_for(approved_all),
         "rejected": count_for(rejected_all)
     })
+
 
 # =====================================================================
 # SUPER ADMIN APIs
@@ -1661,6 +2047,28 @@ def api_super_overview():
         "category_stats": [dict(r) for r in category_stats]
     })
 
+
+@app.route("/api/super/user-stats")
+@role_required("super_admin")
+def api_super_user_stats():
+    conn = get_conn()
+    total = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    by_role = conn.execute("""
+        SELECT role, COUNT(*) AS cnt FROM users GROUP BY role
+    """).fetchall()
+    district_stats = conn.execute("""
+        SELECT COALESCE(d.name, 'Unknown') AS district, COUNT(u.id) AS cnt
+        FROM users u LEFT JOIN districts d ON u.district_id = d.id
+        GROUP BY d.id ORDER BY cnt DESC
+    """).fetchall()
+    conn.close()
+    return jsonify({
+        "total": total,
+        "by_role": {r["role"]: r["cnt"] for r in by_role},
+        "by_district": [dict(r) for r in district_stats]
+    })
+
+
 @app.route("/api/super/admins")
 @role_required("super_admin")
 def api_super_admins():
@@ -1685,6 +2093,8 @@ def api_super_admins():
         d["assignments"] = [dict(x) for x in assignments if x["admin_id"] == a["id"]]
         result.append(d)
     return jsonify(result)
+
+
 @app.route("/api/super/users-list")
 @role_required("super_admin")
 def api_super_users_list():
@@ -1693,12 +2103,13 @@ def api_super_users_list():
     conn.close()
     return jsonify([dict(r) for r in rows])
 
+
 @app.route("/api/super/promote", methods=["POST"])
 @role_required("super_admin")
 def api_super_promote():
     data = request.get_json() or {}
     user_id = data.get("user_id")
-    assignments = data.get("assignments", [])  # [{district_id, category_id}]
+    assignments = data.get("assignments", [])
 
     if not user_id:
         return jsonify({"error": "user_id zaroori hai"}), 400
@@ -1720,6 +2131,7 @@ def api_super_promote():
     log_activity(session["user_id"], "promoted_admin", "user", user_id)
     return jsonify({"message": "User promoted to admin"}), 200
 
+
 @app.route("/api/super/demote/<int:user_id>", methods=["POST"])
 @role_required("super_admin")
 def api_super_demote(user_id):
@@ -1734,6 +2146,7 @@ def api_super_demote(user_id):
     conn.close()
     log_activity(session["user_id"], "demoted_admin", "user", user_id)
     return jsonify({"message": "Admin demoted to user"}), 200
+
 
 @app.route("/api/super/applications")
 @role_required("super_admin")
@@ -1750,6 +2163,7 @@ def api_super_applications():
     """).fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
+
 
 @app.route("/api/super/applications/<int:app_id>/approve", methods=["POST"])
 @role_required("super_admin")
@@ -1773,6 +2187,7 @@ def api_super_app_approve(app_id):
     log_activity(session["user_id"], "approved_admin_application", "application", app_id)
     return jsonify({"message": "Application approved, user promoted to admin"}), 200
 
+
 @app.route("/api/super/applications/<int:app_id>/reject", methods=["POST"])
 @role_required("super_admin")
 def api_super_app_reject(app_id):
@@ -1790,7 +2205,7 @@ def api_super_app_reject(app_id):
     log_activity(session["user_id"], "rejected_admin_application", "application", app_id, reason)
     return jsonify({"message": "Application rejected"}), 200
 
-# ---- Categories management ----
+
 @app.route("/api/super/categories", methods=["POST"])
 @role_required("super_admin")
 def api_super_add_category():
@@ -1812,6 +2227,7 @@ def api_super_add_category():
     conn.close()
     return jsonify({"id": cid, "message": "Category added"}), 201
 
+
 @app.route("/api/super/categories/<int:cid>", methods=["DELETE"])
 @role_required("super_admin")
 def api_super_delete_category(cid):
@@ -1824,7 +2240,8 @@ def api_super_delete_category(cid):
     conn.commit()
     conn.close()
     return jsonify({"message": "Deleted"}), 200
-# ---- Districts management ----
+
+
 @app.route("/api/super/districts", methods=["POST"])
 @role_required("super_admin")
 def api_super_add_district():
@@ -1854,7 +2271,6 @@ def api_super_delete_district(did):
     if used > 0:
         conn.close()
         return jsonify({"error": "District use mein hai, delete nahi ho sakti"}), 400
-    # Check karo koi user/admin bhi is district se linked hai to warning
     admins_linked = conn.execute("SELECT COUNT(*) FROM admin_assignments WHERE district_id=?", (did,)).fetchone()[0]
     if admins_linked > 0:
         conn.close()
@@ -1864,7 +2280,8 @@ def api_super_delete_district(did):
     conn.close()
     log_activity(session["user_id"], "deleted_district", "district", did)
     return jsonify({"message": "District deleted"}), 200
-# ---- All news (super admin) ----
+
+
 @app.route("/api/super/news/all")
 @role_required("super_admin")
 def api_super_all_news():
@@ -1900,6 +2317,7 @@ def api_super_all_news():
         out.append(d)
     return jsonify(out)
 
+
 @app.route("/api/super/news/<int:news_id>", methods=["DELETE"])
 @role_required("super_admin")
 def api_super_delete_news(news_id):
@@ -1909,6 +2327,7 @@ def api_super_delete_news(news_id):
     conn.close()
     log_activity(session["user_id"], "super_deleted_news", "news", news_id)
     return jsonify({"message": "Deleted"}), 200
+
 
 @app.route("/api/super/news/<int:news_id>", methods=["PUT"])
 @role_required("super_admin")
@@ -1954,7 +2373,7 @@ def api_super_edit_news(news_id):
     log_activity(session["user_id"], "super_edited_news", "news", news_id)
     return jsonify({"message": "Updated"}), 200
 
-# ---- Activity log ----
+
 @app.route("/api/super/activity-log")
 @role_required("super_admin")
 def api_super_activity():
@@ -1967,7 +2386,7 @@ def api_super_activity():
     conn.close()
     return jsonify([dict(r) for r in rows])
 
-# ---- About page management ----
+
 @app.route("/api/super/about", methods=["PUT"])
 @role_required("super_admin")
 def api_super_update_about():
@@ -1993,6 +2412,7 @@ def api_super_update_about():
     log_activity(session["user_id"], "updated_about_page")
     return jsonify({"message": "About updated"}), 200
 
+
 @app.route("/api/super/about/photo", methods=["POST"])
 @role_required("super_admin")
 def api_super_about_photo():
@@ -2016,7 +2436,7 @@ def api_super_about_photo():
     log_activity(session["user_id"], "updated_about_photo")
     return jsonify({"path": rel, "message": "Photo updated"}), 200
 
-# ---- Announcements management ----
+
 @app.route("/api/super/announcements")
 @role_required("super_admin")
 def api_super_announcements():
@@ -2024,6 +2444,7 @@ def api_super_announcements():
     rows = conn.execute("SELECT * FROM announcements ORDER BY priority DESC, id DESC").fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
+
 
 @app.route("/api/super/announcements", methods=["POST"])
 @role_required("super_admin")
@@ -2055,6 +2476,7 @@ def api_super_add_announcement():
     conn.close()
     log_activity(session["user_id"], "created_announcement", "announcement", aid)
     return jsonify({"id": aid, "message": "Announcement created"}), 201
+
 
 @app.route("/api/super/announcements/<int:aid>", methods=["PUT"])
 @role_required("super_admin")
@@ -2088,6 +2510,7 @@ def api_super_edit_announcement(aid):
     log_activity(session["user_id"], "edited_announcement", "announcement", aid)
     return jsonify({"message": "Updated"}), 200
 
+
 @app.route("/api/super/announcements/<int:aid>", methods=["DELETE"])
 @role_required("super_admin")
 def api_super_delete_announcement(aid):
@@ -2097,6 +2520,7 @@ def api_super_delete_announcement(aid):
     conn.close()
     log_activity(session["user_id"], "deleted_announcement", "announcement", aid)
     return jsonify({"message": "Deleted"}), 200
+
 
 @app.route("/api/super/announcements/<int:aid>/toggle", methods=["POST"])
 @role_required("super_admin")
@@ -2111,6 +2535,7 @@ def api_super_toggle_announcement(aid):
     conn.commit()
     conn.close()
     return jsonify({"is_active": bool(new_state)}), 200
+
 
 # =====================================================================
 # RUN

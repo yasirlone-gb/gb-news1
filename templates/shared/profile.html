@@ -14,39 +14,59 @@
     <h2 style="font-size:22px;margin-bottom:18px;">👤 My Profile</h2>
 
     <div class="two-col">
-        <!-- Profile Info -->
-        <div class="upload-card">
-            <h3 style="font-size:17px;margin-bottom:14px;">📋 Personal Information</h3>
-            <div class="form-field">
-                <label>Username (can't change)</label>
-                <input type="text" id="usernameDisplay" disabled>
+        <!-- LEFT COLUMN: Avatar + Profile Info -->
+        <div>
+            <!-- Profile Picture Card -->
+            <div class="upload-card" style="margin-bottom:20px;">
+                <h3 style="font-size:17px;margin-bottom:14px;">🖼️ Profile Picture</h3>
+                <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+                    <div id="avatarPreview" style="width:90px;height:90px;border-radius:50%;background:linear-gradient(135deg,var(--primary),var(--accent));color:white;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;overflow:hidden;flex-shrink:0;">
+                        ?
+                    </div>
+                    <div style="flex:1;min-width:200px;">
+                        <input type="file" id="avatarInput" accept="image/jpeg,image/jpg,image/png,image/webp" style="margin-bottom:8px;">
+                        <button id="uploadAvatarBtn" class="btn-primary btn-small">📤 Upload Picture</button>
+                        <p style="font-size:12px;color:#64748b;margin-top:6px;">JPG / PNG / WebP — max 5 MB</p>
+                    </div>
+                </div>
+                <div id="avatarMsg" class="form-success" style="display:none;"></div>
+                <div id="avatarErr" class="form-error" style="display:none;"></div>
             </div>
-            <div class="form-field">
-                <label>Role</label>
-                <input type="text" id="roleDisplay" disabled>
+
+            <!-- Personal Information -->
+            <div class="upload-card">
+                <h3 style="font-size:17px;margin-bottom:14px;">📋 Personal Information</h3>
+                <div class="form-field">
+                    <label>Username (can't change)</label>
+                    <input type="text" id="usernameDisplay" disabled>
+                </div>
+                <div class="form-field">
+                    <label>Role</label>
+                    <input type="text" id="roleDisplay" disabled>
+                </div>
+                <div class="form-field">
+                    <label>Full Name *</label>
+                    <input type="text" id="fullNameInput">
+                </div>
+                <div class="form-field">
+                    <label>Email</label>
+                    <input type="email" id="emailInput">
+                </div>
+                <div class="form-field">
+                    <label>Phone</label>
+                    <input type="text" id="phoneInput">
+                </div>
+                <div class="form-field">
+                    <label>District</label>
+                    <select id="districtSelect"><option value="">—</option></select>
+                </div>
+                <button id="saveProfileBtn" class="btn-primary btn-full">💾 Save Profile</button>
+                <div id="profileMsg" class="form-success" style="display:none;"></div>
+                <div id="profileErr" class="form-error" style="display:none;"></div>
             </div>
-            <div class="form-field">
-                <label>Full Name *</label>
-                <input type="text" id="fullNameInput">
-            </div>
-            <div class="form-field">
-                <label>Email</label>
-                <input type="email" id="emailInput">
-            </div>
-            <div class="form-field">
-                <label>Phone</label>
-                <input type="text" id="phoneInput">
-            </div>
-            <div class="form-field">
-                <label>District</label>
-                <select id="districtSelect"><option value="">—</option></select>
-            </div>
-            <button id="saveProfileBtn" class="btn-primary btn-full">💾 Save Profile</button>
-            <div id="profileMsg" class="form-success" style="display:none;"></div>
-            <div id="profileErr" class="form-error" style="display:none;"></div>
         </div>
 
-        <!-- Password Change -->
+        <!-- RIGHT COLUMN: Password Change -->
         <div class="upload-card">
             <h3 style="font-size:17px;margin-bottom:14px;">🔐 Change Password</h3>
             <div class="form-field">

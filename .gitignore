@@ -9,3 +9,5 @@ static/uploads/developer/*
 !static/uploads/images/.gitkeep
 !static/uploads/videos/.gitkeep
 !static/uploads/developer/.gitkeep
+static/uploads/avatars/*
+!static/uploads/avatars/.gitkeep

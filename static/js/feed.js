@@ -50,8 +50,16 @@ async function loadNews() {
     params.append("page", currentPage);
     params.append("lang", CURRENT_LANG);
 
-    const grid = document.getElementById("newsGrid");
-    grid.innerHTML = `<p class="loading">${t("loading")}</p>`;
+      const grid = document.getElementById("newsGrid");
+    grid.innerHTML = Array(6).fill(0).map(() => `
+        <div class="news-card" style="pointer-events:none;opacity:0.7;">
+            <div class="news-thumb" style="background:#e2e8f0;animation:gbShimmer 1.5s infinite;"></div>
+            <div class="news-body">
+                <div style="background:#e2e8f0;height:18px;border-radius:6px;margin-bottom:8px;animation:gbShimmer 1.5s infinite;"></div>
+                <div style="background:#e2e8f0;height:14px;border-radius:6px;width:60%;animation:gbShimmer 1.5s infinite;"></div>
+            </div>
+        </div>
+    `).join("");
 
     try {
         const data = await fetch(`/api/news?${params}`).then(r => r.json());

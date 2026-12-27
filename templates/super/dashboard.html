@@ -19,8 +19,10 @@
         <a href="/super/activity">📜 Activity</a>
         <a href="/super/about">👤 About Page</a>
         <a href="/super/announcements">📢 Announcements</a>
+            <a href="/user/upload">➕ Upload News</a>
     </nav>
 
+    <!-- Main Stats -->
     <div class="stats-grid">
         <div class="stat-card">
             <span class="stat-label">Total Users</span>
@@ -44,7 +46,29 @@
         </div>
     </div>
 
+    <!-- NEW: Users Overview -->
+    <h2 style="font-size:18px;margin:20px 0 12px;color:#334155;">👥 Users Overview</h2>
+    <div class="stats-grid" id="userStatsGrid">
+        <div class="stat-card">
+            <span class="stat-label">All Users</span>
+            <span class="stat-value" id="statAllUsers">0</span>
+        </div>
+        <div class="stat-card approved">
+            <span class="stat-label">Reporters</span>
+            <span class="stat-value" id="statReporters">0</span>
+        </div>
+        <div class="stat-card pending">
+            <span class="stat-label">Admins</span>
+            <span class="stat-value" id="statAdminCount">0</span>
+        </div>
+    </div>
+
+    <!-- Charts -->
     <div class="chart-grid">
+        <div class="chart-card">
+            <h3>📍 District-wise Users (NEW)</h3>
+            <canvas id="userDistrictChart"></canvas>
+        </div>
         <div class="chart-card">
             <h3>📍 District-wise News</h3>
             <canvas id="districtChart"></canvas>
