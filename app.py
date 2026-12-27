@@ -874,6 +874,25 @@ def api_get_profile():
 # =====================================================================
 # META APIs
 # =====================================================================
+@app.route("/robots.txt")
+def robots_txt():
+    return """User-agent: *
+Allow: /
+Sitemap: https://muhammadyasirlone.pythonanywhere.com/sitemap.xml
+""", 200, {"Content-Type": "text/plain"}
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    base = "https://muhammadyasirlone.pythonanywhere.com"
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <url><loc>{base}/</loc><priority>1.0</priority></url>
+    <url><loc>{base}/about</loc><priority>0.8</priority></url>
+    <url><loc>{base}/login</loc><priority>0.5</priority></url>
+    <url><loc>{base}/register</loc><priority>0.5</priority></url>
+</urlset>"""
+    return xml, 200, {"Content-Type": "application/xml"}
 @app.route("/api/districts")
 def api_districts():
     conn = get_conn()
