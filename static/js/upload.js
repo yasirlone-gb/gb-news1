@@ -141,13 +141,41 @@ async function initUserUpload() {
         submitBtn.textContent = "Uploading...";
 
         try {
-            const res = await fetch("/api/news", { method: "POST", body: fd });
-            const data = await res.json();
-            if (!res.ok) {
-                errorBox.textContent = data.error || "Upload fail";
+            const result = await new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open("POST", "/api/news");
+
+                // Live progress percentage
+                xhr.upload.addEventListener("progress", (e) => {
+                    if (e.lengthComputable) {
+                        const pct = Math.round((e.loaded / e.total) * 100);
+                        submitBtn.textContent = `⏳ Uploading... ${pct}%`;
+                    }
+                });
+
+                xhr.onload = () => {
+                    if (xhr.status >= 200 && xhr.status < 300) {
+                        resolve({ ok: true, data: JSON.parse(xhr.responseText) });
+                    } else {
+                        try {
+                            resolve({ ok: false, data: JSON.parse(xhr.responseText) });
+                        } catch {
+                            resolve({ ok: false, data: { error: "Upload fail" } });
+                        }
+                    }
+                };
+
+                xhr.onerror = () => reject(new Error("Network error"));
+                xhr.send(fd);
+            });
+
+            if (!result.ok) {
+                errorBox.textContent = result.data.error || "Upload fail";
                 errorBox.style.display = "block";
                 return;
             }
+
+            const data = result.data;
 
             // Message based on role
             if (CURRENT_USER.role === "user") {
